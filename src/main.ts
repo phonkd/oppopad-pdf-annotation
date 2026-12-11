@@ -1,5 +1,6 @@
 import {
   Component,
+  FileView,
   ItemView,
   MarkdownRenderer,
   Notice,
@@ -11,46 +12,26 @@ import {
 } from "obsidian";
 import { getStroke } from "perfect-freehand";
 import type { ViewStateResult } from "obsidian";
+import {
+  clamp,
+  cloneStroke,
+  makeStrokeId,
+  pointToSegmentDistance,
+  strokeOutlineToSvgPath,
+  touchMapCenter,
+  touchMapDistance
+} from "./ink";
+import type { DrawingTool, InkPoint, InkStroke, InkTool, ToolPreferences, ToolStyle } from "./ink";
+import { PDF_VIEW_TYPE, PdfAnnotationView, readNativePdfPage } from "./pdf-view";
 
 const VIEW_TYPE = "oppopad-markdown-annotation";
-const DATA_VERSION = 2;
+const DATA_VERSION = 3;
 const SYNC_FOLDER = "OPPO Pad Annotations";
 const SYNC_FILE = `${SYNC_FOLDER}/annotations.json`;
 const SAVE_DELAY_MS = 350;
 const LOGICAL_PAGE_WIDTH = 1180;
 const MIN_LOGICAL_PAGE_HEIGHT = 1600;
 const CANVAS_TILE_HEIGHT = 2048;
-
-type DrawingTool = "pen" | "highlighter";
-type InkTool = DrawingTool | "eraser";
-
-interface InkPoint {
-  pressure?: number;
-  tiltX?: number;
-  tiltY?: number;
-  x: number;
-  y: number;
-}
-
-interface InkStroke {
-  color: string;
-  id: string;
-  opacity: number;
-  points: InkPoint[];
-  tool: DrawingTool;
-  width: number;
-}
-
-interface ToolStyle {
-  color: string;
-  opacity: number;
-  width: number;
-}
-
-interface ToolPreferences {
-  highlighter: ToolStyle;
-  pen: ToolStyle;
-}
 
 interface PluginData {
   annotations: Record<string, InkStroke[]>;
@@ -85,6 +66,7 @@ export default class OppoPadMarkdownAnnotationPlugin extends Plugin {
     annotations: {},
     preferences: clonePreferences(DEFAULT_PREFERENCES)
   };
+  private readonly pdfActionViews = new WeakSet<FileView>();
   private saveQueue: Promise<void> = Promise.resolve();
 
   async onload(): Promise<void> {
@@ -92,6 +74,7 @@ export default class OppoPadMarkdownAnnotationPlugin extends Plugin {
     this.data = await this.loadSyncedData(legacyData);
 
     this.registerView(VIEW_TYPE, (leaf) => new MarkdownAnnotationView(leaf, this));
+    this.registerView(PDF_VIEW_TYPE, (leaf) => new PdfAnnotationView(leaf, this));
 
     this.addCommand({
       id: "open-current-markdown-in-handwriting-view",
@@ -108,10 +91,31 @@ export default class OppoPadMarkdownAnnotationPlugin extends Plugin {
       }
     });
 
-    this.addRibbonIcon("pen-line", "Open Markdown handwriting view", () => {
+    this.addCommand({
+      id: "open-current-pdf-in-handwriting-view",
+      name: "Open current PDF in handwriting view",
+      checkCallback: (checking) => {
+        const file = this.app.workspace.getActiveFile();
+        if (!(file instanceof TFile) || file.extension !== "pdf") {
+          return false;
+        }
+        if (!checking) {
+          const leaf = this.app.workspace.getLeaf(false);
+          void this.openPdfAnnotation(file, leaf, readNativePdfPage(leaf.view));
+        }
+        return true;
+      }
+    });
+
+    this.addRibbonIcon("pen-line", "Open handwriting view", () => {
       const file = this.app.workspace.getActiveFile();
+      if (file instanceof TFile && file.extension === "pdf") {
+        const leaf = this.app.workspace.getLeaf(false);
+        void this.openPdfAnnotation(file, leaf, readNativePdfPage(leaf.view));
+        return;
+      }
       if (!(file instanceof TFile) || file.extension !== "md") {
-        new Notice("Open a Markdown file first.");
+        new Notice("Open a Markdown or PDF file first.");
         return;
       }
       void this.openMarkdownAnnotation(file, this.app.workspace.getLeaf(false));
@@ -119,21 +123,34 @@ export default class OppoPadMarkdownAnnotationPlugin extends Plugin {
 
     this.registerEvent(
       this.app.workspace.on("file-menu", (menu, file, _source, leaf) => {
-        if (!(file instanceof TFile) || file.extension !== "md") {
+        if (!(file instanceof TFile) || !["md", "pdf"].includes(file.extension)) {
           return;
         }
         menu.addItem((item) => {
           item
             .setTitle("Open in handwriting view")
             .setIcon("pen-line")
-            .onClick(() => void this.openMarkdownAnnotation(file, leaf ?? this.app.workspace.getLeaf("tab")));
+            .onClick(() => {
+              const targetLeaf = leaf ?? this.app.workspace.getLeaf("tab");
+              if (file.extension === "pdf") {
+                void this.openPdfAnnotation(file, targetLeaf, readNativePdfPage(targetLeaf.view));
+              } else {
+                void this.openMarkdownAnnotation(file, targetLeaf);
+              }
+            });
         });
       })
     );
 
+    // Obsidian's own PDF viewer gets a header button that switches to the handwriting view.
+    this.app.workspace.onLayoutReady(() => this.attachPdfHeaderActions());
+    this.registerEvent(this.app.workspace.on("layout-change", () => this.attachPdfHeaderActions()));
+    this.registerEvent(this.app.workspace.on("active-leaf-change", () => this.attachPdfHeaderActions()));
+    this.registerEvent(this.app.workspace.on("file-open", () => this.attachPdfHeaderActions()));
+
     this.registerEvent(
       this.app.vault.on("rename", (file, oldPath) => {
-        if (!(file instanceof TFile) || file.extension !== "md") {
+        if (!(file instanceof TFile) || !["md", "pdf"].includes(file.extension)) {
           return;
         }
         const annotations = this.data.annotations[oldPath];
@@ -206,7 +223,7 @@ export default class OppoPadMarkdownAnnotationPlugin extends Plugin {
           await this.app.vault.createFolder(folderPath);
         }
         const filePath = normalizePath(SYNC_FILE);
-        const content = `${JSON.stringify(this.data, null, 2)}\n`;
+        const content = serializePluginData(this.data);
         const file = this.app.vault.getAbstractFileByPath(filePath);
         if (file instanceof TFile) {
           await this.app.vault.modify(file, content);
@@ -241,6 +258,45 @@ export default class OppoPadMarkdownAnnotationPlugin extends Plugin {
       state: { file: file.path }
     });
     await this.app.workspace.revealLeaf(leaf);
+  }
+
+  private async openPdfAnnotation(file: TFile, leaf: WorkspaceLeaf, page: number | null = null): Promise<void> {
+    await this.refreshSyncedData();
+    for (const existingLeaf of this.app.workspace.getLeavesOfType(PDF_VIEW_TYPE)) {
+      const view = existingLeaf.view;
+      if (view instanceof PdfAnnotationView && view.getFilePath() === file.path) {
+        await this.app.workspace.revealLeaf(existingLeaf);
+        view.reloadAnnotations();
+        if (page !== null) {
+          view.scrollToPage(page);
+        }
+        return;
+      }
+    }
+
+    const state: Record<string, unknown> = { file: file.path };
+    if (page !== null) {
+      state.page = page;
+    }
+    await leaf.setViewState({ type: PDF_VIEW_TYPE, active: true, state });
+    await this.app.workspace.revealLeaf(leaf);
+  }
+
+  private attachPdfHeaderActions(): void {
+    for (const leaf of this.app.workspace.getLeavesOfType("pdf")) {
+      const view = leaf.view;
+      if (!(view instanceof FileView) || this.pdfActionViews.has(view)) {
+        continue;
+      }
+      this.pdfActionViews.add(view);
+      const button = view.addAction("pen-line", "Open in handwriting view", () => {
+        const file = view.file;
+        if (file instanceof TFile && file.extension === "pdf") {
+          void this.openPdfAnnotation(file, leaf, readNativePdfPage(view));
+        }
+      });
+      this.register(() => button.remove());
+    }
   }
 }
 
@@ -1255,19 +1311,6 @@ function getStrokeOutline(stroke: InkStroke, width: number): number[][] {
   );
 }
 
-function strokeOutlineToSvgPath(outline: number[][]): string {
-  if (outline.length < 3) {
-    return "";
-  }
-  let path = `M ${outline[0][0].toFixed(2)} ${outline[0][1].toFixed(2)}`;
-  for (let index = 1; index < outline.length - 1; index += 1) {
-    const point = outline[index];
-    const next = outline[index + 1];
-    path += ` Q ${point[0].toFixed(2)} ${point[1].toFixed(2)} ${((point[0] + next[0]) / 2).toFixed(2)} ${((point[1] + next[1]) / 2).toFixed(2)}`;
-  }
-  return `${path} Z`;
-}
-
 function strokeHitTest(
   stroke: InkStroke,
   x: number,
@@ -1292,50 +1335,6 @@ function strokeIntersectsRange(stroke: InkStroke, top: number, bottom: number): 
     }
   }
   return false;
-}
-
-function pointToSegmentDistance(
-  px: number,
-  py: number,
-  ax: number,
-  ay: number,
-  bx: number,
-  by: number
-): number {
-  const dx = bx - ax;
-  const dy = by - ay;
-  if (dx === 0 && dy === 0) {
-    return Math.hypot(px - ax, py - ay);
-  }
-  const ratio = clamp(((px - ax) * dx + (py - ay) * dy) / (dx * dx + dy * dy), 0, 1);
-  return Math.hypot(px - (ax + ratio * dx), py - (ay + ratio * dy));
-}
-
-function touchMapDistance(touches: Map<number, { x: number; y: number }>): number {
-  const points = Array.from(touches.values());
-  if (points.length < 2) {
-    return 0;
-  }
-  return Math.hypot(points[0].x - points[1].x, points[0].y - points[1].y);
-}
-
-function touchMapCenter(touches: Map<number, { x: number; y: number }>): { x: number; y: number } {
-  const points = Array.from(touches.values()).slice(0, 2);
-  if (points.length === 0) {
-    return { x: 0, y: 0 };
-  }
-  const total = points.reduce(
-    (result, point) => ({ x: result.x + point.x, y: result.y + point.y }),
-    { x: 0, y: 0 }
-  );
-  return { x: total.x / points.length, y: total.y / points.length };
-}
-
-function cloneStroke(stroke: InkStroke): InkStroke {
-  return {
-    ...stroke,
-    points: stroke.points.map((point) => ({ ...point }))
-  };
 }
 
 function normalizePluginData(value: unknown): PluginData {
@@ -1384,11 +1383,45 @@ function isInkStroke(value: unknown): value is InkStroke {
 }
 
 function normalizeStroke(stroke: InkStroke): InkStroke {
-  return {
+  const normalized: InkStroke = {
     ...cloneStroke(stroke),
     opacity: typeof stroke.opacity === "number" ? clamp(stroke.opacity, 0.05, 1) : 1,
     tool: stroke.tool === "highlighter" ? "highlighter" : "pen"
   };
+  if (normalized.page !== undefined && !(Number.isInteger(normalized.page) && normalized.page >= 0)) {
+    delete normalized.page;
+  }
+  if (
+    normalized.pageWidth !== undefined &&
+    !(typeof normalized.pageWidth === "number" && Number.isFinite(normalized.pageWidth) && normalized.pageWidth > 0)
+  ) {
+    delete normalized.pageWidth;
+  }
+  return normalized;
+}
+
+/**
+ * Same JSON as before, but one stroke per line instead of one property per line.
+ * PDF annotation easily produces tens of thousands of points, and the fully indented
+ * form made the synced file several times larger than necessary.
+ */
+function serializePluginData(data: PluginData): string {
+  const files = Object.entries(data.annotations).map(([path, strokes]) => {
+    if (strokes.length === 0) {
+      return `    ${JSON.stringify(path)}: []`;
+    }
+    const lines = strokes.map((stroke) => `      ${JSON.stringify(stroke)}`);
+    return `    ${JSON.stringify(path)}: [\n${lines.join(",\n")}\n    ]`;
+  });
+  const annotations = files.length === 0 ? "{}" : `{\n${files.join(",\n")}\n  }`;
+  return [
+    "{",
+    `  "annotations": ${annotations},`,
+    `  "preferences": ${JSON.stringify(data.preferences)},`,
+    `  "version": ${JSON.stringify(data.version)}`,
+    "}",
+    ""
+  ].join("\n");
 }
 
 function clonePreferences(preferences: ToolPreferences): ToolPreferences {
@@ -1421,10 +1454,4 @@ function normalizeToolStyle(value: unknown, fallback: ToolStyle): ToolStyle {
   };
 }
 
-function makeStrokeId(): string {
-  return `stroke-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
-}
 
-function clamp(value: number, min: number, max: number): number {
-  return Math.min(max, Math.max(min, value));
-}
