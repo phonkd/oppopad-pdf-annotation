@@ -1,0 +1,11 @@
+[devshell]
+name = "markdown-obsidian-annotation-pdf"
+
+# One nixpkgs attribute per entry, e.g. ["postgresql", "jq"].
+packages = ["nodejs_22"]
+
+[[commands]]
+name = "build"
+help = "Install dependencies, type-check, and build main.js"
+command = "npm ci && npm run dist"
+category = "plugin"
