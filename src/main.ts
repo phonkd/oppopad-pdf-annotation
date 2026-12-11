@@ -24,10 +24,12 @@ import {
 import type { DrawingTool, InkPoint, InkStroke, InkTool, ToolPreferences, ToolStyle } from "./ink";
 import { PDF_VIEW_TYPE, PdfAnnotationView, readNativePdfPage } from "./pdf-view";
 
-const VIEW_TYPE = "oppopad-markdown-annotation";
+const VIEW_TYPE = "stylus-pdf-markdown-annotation";
 const DATA_VERSION = 3;
-const SYNC_FOLDER = "OPPO Pad Annotations";
+const SYNC_FOLDER = "Stylus PDF Annotation";
 const SYNC_FILE = `${SYNC_FOLDER}/annotations.json`;
+/** Where OPPO Pad Markdown Annotation, which this plugin is copied from, keeps its handwriting. */
+const LEGACY_SYNC_FILE = "OPPO Pad Annotations/annotations.json";
 const SAVE_DELAY_MS = 350;
 const LOGICAL_PAGE_WIDTH = 1180;
 const MIN_LOGICAL_PAGE_HEIGHT = 1600;
@@ -60,7 +62,7 @@ const DEFAULT_DATA: PluginData = {
   version: DATA_VERSION
 };
 
-export default class OppoPadMarkdownAnnotationPlugin extends Plugin {
+export default class StylusPdfAnnotationPlugin extends Plugin {
   private data: PluginData = {
     ...DEFAULT_DATA,
     annotations: {},
@@ -70,8 +72,10 @@ export default class OppoPadMarkdownAnnotationPlugin extends Plugin {
   private saveQueue: Promise<void> = Promise.resolve();
 
   async onload(): Promise<void> {
-    const legacyData = normalizePluginData(await this.loadData());
-    this.data = await this.loadSyncedData(legacyData);
+    const storedData: unknown = await this.loadData();
+    // loadData() returns null until this plugin has saved something in this vault.
+    const firstRun = storedData === null || storedData === undefined;
+    this.data = await this.loadSyncedData(normalizePluginData(storedData), firstRun);
 
     this.registerView(VIEW_TYPE, (leaf) => new MarkdownAnnotationView(leaf, this));
     this.registerView(PDF_VIEW_TYPE, (leaf) => new PdfAnnotationView(leaf, this));
@@ -186,30 +190,63 @@ export default class OppoPadMarkdownAnnotationPlugin extends Plugin {
     await this.persistData();
   }
 
-  private async loadSyncedData(fallback: PluginData): Promise<PluginData> {
-    const file = this.app.vault.getAbstractFileByPath(normalizePath(SYNC_FILE));
-    if (file instanceof TFile) {
-      try {
-        return normalizePluginData(JSON.parse(await this.app.vault.cachedRead(file)) as unknown);
-      } catch (error) {
-        console.error("Could not read synced handwriting data.", error);
-        new Notice("Synced handwriting data could not be read; using the local backup.");
-        return fallback;
+  private async loadSyncedData(fallback: PluginData, firstRun: boolean): Promise<PluginData> {
+    try {
+      const synced = await this.readVaultJson(SYNC_FILE);
+      if (synced !== undefined) {
+        return normalizePluginData(synced);
       }
+    } catch (error) {
+      console.error("Could not read synced handwriting data.", error);
+      new Notice("Synced handwriting data could not be read; using the local backup.");
+      return fallback;
     }
-    this.data = fallback;
+    const initial = (firstRun ? await this.readLegacyData() : null) ?? fallback;
+    this.data = initial;
     await this.persistData();
-    return fallback;
+    return initial;
+  }
+
+  /**
+   * On the first run in a vault, takes over the handwriting saved by OPPO Pad Markdown Annotation,
+   * so switching plugins keeps every stroke. The old file is only read, never changed.
+   */
+  private async readLegacyData(): Promise<PluginData | null> {
+    try {
+      const legacy = await this.readVaultJson(LEGACY_SYNC_FILE);
+      if (legacy === undefined) {
+        return null;
+      }
+      const data = normalizePluginData(legacy);
+      new Notice(`Imported handwriting from ${LEGACY_SYNC_FILE}.`);
+      return data;
+    } catch (error) {
+      console.error("Could not import handwriting from OPPO Pad Markdown Annotation.", error);
+      return null;
+    }
+  }
+
+  /**
+   * Reads a JSON file in the vault straight from disk. While Obsidian starts, plugins load before
+   * the vault's file index is complete, so a lookup through the index can miss files that exist.
+   * Returns undefined when the file does not exist.
+   */
+  private async readVaultJson(path: string): Promise<unknown> {
+    const adapter = this.app.vault.adapter;
+    const normalized = normalizePath(path);
+    if (!(await adapter.exists(normalized))) {
+      return undefined;
+    }
+    return JSON.parse(await adapter.read(normalized)) as unknown;
   }
 
   private async refreshSyncedData(): Promise<void> {
     await this.saveQueue;
-    const file = this.app.vault.getAbstractFileByPath(normalizePath(SYNC_FILE));
-    if (!(file instanceof TFile)) {
-      return;
-    }
     try {
-      this.data = normalizePluginData(JSON.parse(await this.app.vault.cachedRead(file)) as unknown);
+      const synced = await this.readVaultJson(SYNC_FILE);
+      if (synced !== undefined) {
+        this.data = normalizePluginData(synced);
+      }
     } catch (error) {
       console.error("Could not refresh synced handwriting data.", error);
     }
@@ -218,17 +255,21 @@ export default class OppoPadMarkdownAnnotationPlugin extends Plugin {
   private persistData(): Promise<void> {
     this.saveQueue = this.saveQueue
       .then(async () => {
+        const { vault } = this.app;
         const folderPath = normalizePath(SYNC_FOLDER);
-        if (!this.app.vault.getAbstractFileByPath(folderPath)) {
-          await this.app.vault.createFolder(folderPath);
+        if (!(await vault.adapter.exists(folderPath))) {
+          await vault.createFolder(folderPath);
         }
         const filePath = normalizePath(SYNC_FILE);
         const content = serializePluginData(this.data);
-        const file = this.app.vault.getAbstractFileByPath(filePath);
+        const file = vault.getAbstractFileByPath(filePath);
         if (file instanceof TFile) {
-          await this.app.vault.modify(file, content);
+          await vault.modify(file, content);
+        } else if (await vault.adapter.exists(filePath)) {
+          // On disk but not in the vault's file index yet, which happens while Obsidian starts.
+          await vault.adapter.write(filePath, content);
         } else {
-          await this.app.vault.create(filePath, content);
+          await vault.create(filePath, content);
         }
         await this.saveData(this.data);
       })
@@ -340,7 +381,7 @@ class MarkdownAnnotationView extends ItemView {
 
   constructor(
     leaf: WorkspaceLeaf,
-    private readonly plugin: OppoPadMarkdownAnnotationPlugin
+    private readonly plugin: StylusPdfAnnotationPlugin
   ) {
     super(leaf);
     this.preferences = plugin.getPreferences();
@@ -381,9 +422,9 @@ class MarkdownAnnotationView extends ItemView {
   protected async onOpen(): Promise<void> {
     try {
       this.contentEl.empty();
-      this.contentEl.addClass("oppopad-markdown-annotation-view");
+      this.contentEl.addClass("stylus-pdf-markdown-annotation-view");
 
-    this.toolbarEl = this.contentEl.createDiv({ cls: "oppopad-annotation-toolbar" });
+    this.toolbarEl = this.contentEl.createDiv({ cls: "stylus-pdf-annotation-toolbar" });
     this.createToolbarButton("pen-line", "Fountain pen", () => this.setTool("pen"), "pen");
     this.createToolbarButton("highlighter", "Highlighter", () => this.setTool("highlighter"), "highlighter");
     this.createToolbarButton("eraser", "Eraser", () => this.setTool("eraser"), "eraser");
@@ -394,13 +435,13 @@ class MarkdownAnnotationView extends ItemView {
     this.createToolbarButton("plus", "Zoom in", () => this.setZoom(this.zoom + 0.1));
     this.createToolbarButton("file-text", "Return to Markdown", () => void this.returnToMarkdown());
 
-    this.scrollEl = this.contentEl.createDiv({ cls: "oppopad-annotation-scroll" });
-    this.surfaceEl = this.scrollEl.createDiv({ cls: "oppopad-annotation-surface" });
-    this.stageEl = this.surfaceEl.createDiv({ cls: "oppopad-annotation-stage" });
-    this.stageEl.style.setProperty("--oppopad-page-width", `${LOGICAL_PAGE_WIDTH}px`);
-    this.markdownEl = this.stageEl.createDiv({ cls: "markdown-preview-view markdown-rendered oppopad-markdown-content" });
+    this.scrollEl = this.contentEl.createDiv({ cls: "stylus-pdf-annotation-scroll" });
+    this.surfaceEl = this.scrollEl.createDiv({ cls: "stylus-pdf-annotation-surface" });
+    this.stageEl = this.surfaceEl.createDiv({ cls: "stylus-pdf-annotation-stage" });
+    this.stageEl.style.setProperty("--stylus-pdf-page-width", `${LOGICAL_PAGE_WIDTH}px`);
+    this.markdownEl = this.stageEl.createDiv({ cls: "markdown-preview-view markdown-rendered stylus-pdf-markdown-content" });
     this.liveStrokeSvg = this.stageEl.createSvg("svg", {
-      cls: "oppopad-live-stroke",
+      cls: "stylus-pdf-live-stroke",
       attr: {
         "aria-hidden": "true",
         preserveAspectRatio: "none",
@@ -509,7 +550,7 @@ class MarkdownAnnotationView extends ItemView {
     }
 
     const loading = this.markdownEl.createEl("p", {
-      cls: "oppopad-loading",
+      cls: "stylus-pdf-loading",
       text: "Loading Markdown…"
     });
 
@@ -531,7 +572,7 @@ class MarkdownAnnotationView extends ItemView {
       console.error("Could not render Markdown handwriting view.", error);
       loading.remove();
       this.markdownEl.createEl("p", {
-        cls: "oppopad-render-error",
+        cls: "stylus-pdf-render-error",
         text: "Could not load this Markdown file. Return to the normal Markdown view and try again."
       });
     }
@@ -560,7 +601,7 @@ class MarkdownAnnotationView extends ItemView {
       return;
     }
     const button = this.toolbarEl.createEl("button", {
-      cls: "clickable-icon oppopad-toolbar-button",
+      cls: "clickable-icon stylus-pdf-toolbar-button",
       attr: {
         "aria-label": label,
         title: label,
@@ -578,24 +619,24 @@ class MarkdownAnnotationView extends ItemView {
     if (!this.toolbarEl) {
       return;
     }
-    const controls = this.toolbarEl.createDiv({ cls: "oppopad-tool-controls" });
+    const controls = this.toolbarEl.createDiv({ cls: "stylus-pdf-tool-controls" });
     const colors = ["#1f2937", "#e03131", "#1971c2", "#2f9e44", "#ffd43b", "#ae3ec9"];
-    const palette = controls.createDiv({ cls: "oppopad-color-palette" });
+    const palette = controls.createDiv({ cls: "stylus-pdf-color-palette" });
     for (const color of colors) {
       const swatch = palette.createEl("button", {
-        cls: "oppopad-color-swatch",
+        cls: "stylus-pdf-color-swatch",
         attr: {
           "aria-label": `Select ${color}`,
           title: color,
           type: "button"
         }
       });
-      swatch.style.setProperty("--oppopad-swatch-color", color);
+      swatch.style.setProperty("--stylus-pdf-swatch-color", color);
       swatch.addEventListener("click", () => this.updateActiveStyle({ color }));
     }
 
     this.colorInput = controls.createEl("input", {
-      cls: "oppopad-color-input",
+      cls: "stylus-pdf-color-input",
       attr: {
         "aria-label": "Custom ink color",
         title: "Custom color",
@@ -609,8 +650,8 @@ class MarkdownAnnotationView extends ItemView {
     });
     this.colorInput.addEventListener("change", () => this.saveToolPreferences());
 
-    const widthControl = controls.createDiv({ cls: "oppopad-slider-control" });
-    widthControl.createSpan({ text: "粗细" });
+    const widthControl = controls.createDiv({ cls: "stylus-pdf-slider-control" });
+    widthControl.createSpan({ text: "Width" });
     this.widthInput = widthControl.createEl("input", {
       attr: {
         "aria-label": "Stroke width",
@@ -620,7 +661,7 @@ class MarkdownAnnotationView extends ItemView {
         type: "range"
       }
     });
-    this.widthValueEl = widthControl.createSpan({ cls: "oppopad-slider-value" });
+    this.widthValueEl = widthControl.createSpan({ cls: "stylus-pdf-slider-value" });
     this.widthInput.addEventListener("input", () => {
       if (this.widthInput) {
         this.updateActiveStyle({ width: Number(this.widthInput.value) }, false);
@@ -628,8 +669,8 @@ class MarkdownAnnotationView extends ItemView {
     });
     this.widthInput.addEventListener("change", () => this.saveToolPreferences());
 
-    const opacityControl = controls.createDiv({ cls: "oppopad-slider-control" });
-    opacityControl.createSpan({ text: "透明" });
+    const opacityControl = controls.createDiv({ cls: "stylus-pdf-slider-control" });
+    opacityControl.createSpan({ text: "Opacity" });
     this.opacityInput = opacityControl.createEl("input", {
       attr: {
         "aria-label": "Stroke opacity",
@@ -639,7 +680,7 @@ class MarkdownAnnotationView extends ItemView {
         type: "range"
       }
     });
-    this.opacityValueEl = opacityControl.createSpan({ cls: "oppopad-slider-value" });
+    this.opacityValueEl = opacityControl.createSpan({ cls: "stylus-pdf-slider-value" });
     this.opacityInput.addEventListener("input", () => {
       if (this.opacityInput) {
         this.updateActiveStyle({ opacity: Number(this.opacityInput.value) / 100 }, false);
@@ -882,7 +923,7 @@ class MarkdownAnnotationView extends ItemView {
 
   private togglePenEraser(): void {
     this.setTool(this.tool === "eraser" ? "pen" : "eraser");
-    new Notice(this.tool === "eraser" ? "橡皮" : "钢笔", 700);
+    new Notice(this.tool === "eraser" ? "Eraser" : "Pen", 700);
   }
 
   private handleStylusButton(event: PointerEvent): boolean {
@@ -1122,11 +1163,11 @@ class MarkdownAnnotationView extends ItemView {
   private applyZoom(): void {
     const scale = this.getEffectiveZoom();
     if (this.stageEl) {
-      this.stageEl.style.setProperty("--oppopad-scale", String(scale));
+      this.stageEl.style.setProperty("--stylus-pdf-scale", String(scale));
     }
     if (this.surfaceEl) {
-      this.surfaceEl.style.setProperty("--oppopad-surface-width", `${LOGICAL_PAGE_WIDTH * scale}px`);
-      this.surfaceEl.style.setProperty("--oppopad-surface-height", `${this.stageHeight * scale}px`);
+      this.surfaceEl.style.setProperty("--stylus-pdf-surface-width", `${LOGICAL_PAGE_WIDTH * scale}px`);
+      this.surfaceEl.style.setProperty("--stylus-pdf-surface-height", `${this.stageHeight * scale}px`);
     }
   }
 
@@ -1165,7 +1206,7 @@ class MarkdownAnnotationView extends ItemView {
     );
     const height = Math.max(MIN_LOGICAL_PAGE_HEIGHT, this.markdownEl?.scrollHeight ?? 0, annotationHeight);
     this.stageHeight = height;
-    stage.style.setProperty("--oppopad-stage-height", `${height}px`);
+    stage.style.setProperty("--stylus-pdf-stage-height", `${height}px`);
     this.applyZoom();
     if (this.liveStrokeSvg) {
       this.liveStrokeSvg.setAttribute("height", String(height));
@@ -1186,12 +1227,12 @@ class MarkdownAnnotationView extends ItemView {
         const top = index * CANVAS_TILE_HEIGHT;
         const tileHeight = index === tileCount - 1 ? lastTileHeight : CANVAS_TILE_HEIGHT;
         const canvas = stage.createEl("canvas", {
-          cls: "oppopad-ink-canvas",
+          cls: "stylus-pdf-ink-canvas",
           attr: { "aria-hidden": "true" }
         });
-        canvas.style.setProperty("--oppopad-canvas-width", `${LOGICAL_PAGE_WIDTH}px`);
-        canvas.style.setProperty("--oppopad-canvas-height", `${tileHeight}px`);
-        canvas.style.setProperty("--oppopad-canvas-top", `${top}px`);
+        canvas.style.setProperty("--stylus-pdf-canvas-width", `${LOGICAL_PAGE_WIDTH}px`);
+        canvas.style.setProperty("--stylus-pdf-canvas-height", `${tileHeight}px`);
+        canvas.style.setProperty("--stylus-pdf-canvas-top", `${top}px`);
         canvas.width = Math.max(1, Math.round(LOGICAL_PAGE_WIDTH * scale));
         canvas.height = Math.max(1, Math.round(tileHeight * scale));
         this.canvasTiles.push({ canvas, height: tileHeight, top });
@@ -1251,8 +1292,8 @@ class MarkdownAnnotationView extends ItemView {
 
   private showViewError(error: unknown): void {
     this.contentEl.empty();
-    this.contentEl.addClass("oppopad-markdown-annotation-view");
-    const panel = this.contentEl.createDiv({ cls: "oppopad-view-error" });
+    this.contentEl.addClass("stylus-pdf-markdown-annotation-view");
+    const panel = this.contentEl.createDiv({ cls: "stylus-pdf-view-error" });
     panel.createEl("h3", { text: "Handwriting view could not start" });
     panel.createEl("p", {
       text: "Disable and enable the plugin once. If this message remains, report the diagnostic text below."

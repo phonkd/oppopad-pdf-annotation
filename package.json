@@ -1,7 +1,7 @@
 {
-  "name": "oppopad-pdf-annotation",
-  "version": "1.8.0",
-  "description": "Stylus-first Markdown and PDF annotation for Obsidian on Android tablets.",
+  "name": "stylus-pdf-annotation",
+  "version": "2.0.0",
+  "description": "Stylus handwriting for PDFs and Markdown notes in Obsidian, copied from OPPO Pad Markdown Annotation for PDF annotation.",
   "main": "main.js",
   "scripts": {
     "build": "node esbuild.config.mjs production",
@@ -9,7 +9,11 @@
     "dist": "npm run check && npm run build && node --check main.js"
   },
   "keywords": [],
-  "author": "Murat and decai335335-debug",
+  "author": "phonkd",
+  "contributors": [
+    "Murat",
+    "Daniel Xu (https://github.com/decai335335-debug)"
+  ],
   "license": "MIT",
   "type": "module",
   "dependencies": {

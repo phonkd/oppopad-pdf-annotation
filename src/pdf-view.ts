@@ -11,7 +11,7 @@ import {
 } from "./ink";
 import type { AnnotationStore, DrawingTool, InkPoint, InkStroke, InkTool, ToolPreferences, ToolStyle } from "./ink";
 
-export const PDF_VIEW_TYPE = "oppopad-pdf-annotation";
+export const PDF_VIEW_TYPE = "stylus-pdf-pdf-annotation";
 
 /** Logical width of the widest page. Stroke widths are measured in these units. */
 const STAGE_WIDTH = 1180;
@@ -123,9 +123,9 @@ interface PointerSample {
  * Handwriting view for PDFs.
  *
  * Obsidian's own PDF viewer scrolls natively and owns its gestures, which is what broke the
- * 1.7.x overlay approach on Android. This view renders the pages itself with Obsidian's bundled
- * pdf.js and reuses the input model of the Markdown handwriting view: the stylus writes,
- * one finger scrolls, two fingers pan and zoom.
+ * overlay approach of OPPO Pad Markdown Annotation 1.7.x on Android. This view renders the
+ * pages itself with Obsidian's bundled pdf.js and reuses the input model of the Markdown
+ * handwriting view: the stylus writes, one finger scrolls, two fingers pan and zoom.
  */
 export class PdfAnnotationView extends ItemView {
   private clearConfirmPage = -1;
@@ -279,11 +279,11 @@ export class PdfAnnotationView extends ItemView {
     try {
       const content = this.contentEl;
       content.empty();
-      content.addClass("oppopad-pdf-annotation-view");
+      content.addClass("stylus-pdf-pdf-annotation-view");
       // Obsidian mobile skips its sidebar / pull-down swipe detection for marked elements.
       content.dataset.ignoreSwipe = "true";
 
-      this.toolbarEl = content.createDiv({ cls: "oppopad-annotation-toolbar" });
+      this.toolbarEl = content.createDiv({ cls: "stylus-pdf-annotation-toolbar" });
       this.createToolbarButton("pen-line", "Pen", () => this.setTool("pen"), "pen");
       this.createToolbarButton("highlighter", "Highlighter", () => this.setTool("highlighter"), "highlighter");
       this.createToolbarButton("eraser", "Eraser", () => this.setTool("eraser"), "eraser");
@@ -292,17 +292,15 @@ export class PdfAnnotationView extends ItemView {
       this.createToolbarButton("trash-2", "Clear handwriting on this page", () => this.clearCurrentPage());
       this.createToolbarButton("minus", "Zoom out", () => this.zoomAroundViewportCenter(this.zoom / 1.25));
       this.createToolbarButton("plus", "Zoom in", () => this.zoomAroundViewportCenter(this.zoom * 1.25));
-      this.pageIndicatorEl = this.toolbarEl.createSpan({ cls: "oppopad-pdf-page-indicator" });
+      this.pageIndicatorEl = this.toolbarEl.createSpan({ cls: "stylus-pdf-pdf-page-indicator" });
       this.createToolbarButton("file-text", "Return to PDF", () => void this.returnToPdf());
 
-      this.scrollEl = content.createDiv({ cls: "oppopad-annotation-scroll oppopad-pdf-scroll" });
-      // Inline on purpose: Obsidian's swipe detector checks element.style.touchAction.
-      this.scrollEl.style.setProperty("touch-action", "none");
-      this.surfaceEl = this.scrollEl.createDiv({ cls: "oppopad-annotation-surface" });
-      this.stageEl = this.surfaceEl.createDiv({ cls: "oppopad-annotation-stage oppopad-pdf-stage" });
-      this.stageEl.style.setProperty("--oppopad-page-width", `${STAGE_WIDTH}px`);
-      this.stageEl.style.setProperty("touch-action", "none");
-      this.messageEl = content.createDiv({ cls: "oppopad-pdf-message" });
+      // touch-action comes from the stylesheet; data-ignore-swipe above keeps Obsidian's swipes out.
+      this.scrollEl = content.createDiv({ cls: "stylus-pdf-annotation-scroll stylus-pdf-pdf-scroll" });
+      this.surfaceEl = this.scrollEl.createDiv({ cls: "stylus-pdf-annotation-surface" });
+      this.stageEl = this.surfaceEl.createDiv({ cls: "stylus-pdf-annotation-stage stylus-pdf-pdf-stage" });
+      this.stageEl.style.setProperty("--stylus-pdf-page-width", `${STAGE_WIDTH}px`);
+      this.messageEl = content.createDiv({ cls: "stylus-pdf-pdf-message" });
       this.messageEl.hide();
 
       const input = this.scrollEl;
@@ -522,14 +520,14 @@ export class PdfAnnotationView extends ItemView {
       const width = sizes[index].width * this.unitsPerPoint;
       const height = sizes[index].height * this.unitsPerPoint;
       const left = (STAGE_WIDTH - width) / 2;
-      const el = stage.createDiv({ cls: "oppopad-pdf-page" });
-      el.style.setProperty("--oppopad-pdf-page-left", `${left}px`);
-      el.style.setProperty("--oppopad-pdf-page-top", `${top}px`);
-      el.style.setProperty("--oppopad-pdf-page-width", `${width}px`);
-      el.style.setProperty("--oppopad-pdf-page-height", `${height}px`);
-      el.createSpan({ cls: "oppopad-pdf-page-label", text: String(index + 1) });
-      const highlighterLayer = createInkLayer(el, width, height, "oppopad-pdf-ink-highlighter");
-      const penLayer = createInkLayer(el, width, height, "oppopad-pdf-ink-pen");
+      const el = stage.createDiv({ cls: "stylus-pdf-pdf-page" });
+      el.style.setProperty("--stylus-pdf-pdf-page-left", `${left}px`);
+      el.style.setProperty("--stylus-pdf-pdf-page-top", `${top}px`);
+      el.style.setProperty("--stylus-pdf-pdf-page-width", `${width}px`);
+      el.style.setProperty("--stylus-pdf-pdf-page-height", `${height}px`);
+      el.createSpan({ cls: "stylus-pdf-pdf-page-label", text: String(index + 1) });
+      const highlighterLayer = createInkLayer(el, width, height, "stylus-pdf-pdf-ink-highlighter");
+      const penLayer = createInkLayer(el, width, height, "stylus-pdf-pdf-ink-pen");
       const page: PdfPageState = {
         baseCanvas: null,
         baseResolution: 0,
@@ -555,7 +553,7 @@ export class PdfAnnotationView extends ItemView {
       return page;
     });
     this.stageHeight = Math.max(1, top - PAGE_GAP + STAGE_PADDING);
-    stage.style.setProperty("--oppopad-stage-height", `${this.stageHeight}px`);
+    stage.style.setProperty("--stylus-pdf-stage-height", `${this.stageHeight}px`);
     this.applyZoom();
   }
 
@@ -588,9 +586,9 @@ export class PdfAnnotationView extends ItemView {
 
   private applyZoom(): void {
     const scale = this.getEffectiveZoom();
-    this.stageEl?.style.setProperty("--oppopad-scale", String(scale));
-    this.surfaceEl?.style.setProperty("--oppopad-surface-width", `${STAGE_WIDTH * scale}px`);
-    this.surfaceEl?.style.setProperty("--oppopad-surface-height", `${this.stageHeight * scale}px`);
+    this.stageEl?.style.setProperty("--stylus-pdf-scale", String(scale));
+    this.surfaceEl?.style.setProperty("--stylus-pdf-surface-width", `${STAGE_WIDTH * scale}px`);
+    this.surfaceEl?.style.setProperty("--stylus-pdf-surface-height", `${this.stageHeight * scale}px`);
     this.scheduleRender();
     this.scheduleIndicatorUpdate();
   }
@@ -853,7 +851,7 @@ export class PdfAnnotationView extends ItemView {
       return;
     }
 
-    const canvas = createEl("canvas", { cls: "oppopad-pdf-base" });
+    const canvas = createEl("canvas", { cls: "stylus-pdf-pdf-base" });
     canvas.width = Math.max(1, Math.round(page.width * resolution));
     canvas.height = Math.max(1, Math.round(page.height * resolution));
     const context = canvas.getContext("2d", { alpha: false });
@@ -927,7 +925,7 @@ export class PdfAnnotationView extends ItemView {
 
     const pixelX0 = Math.floor(x0 * resolution);
     const pixelY0 = Math.floor(y0 * resolution);
-    const canvas = createEl("canvas", { cls: "oppopad-pdf-detail" });
+    const canvas = createEl("canvas", { cls: "stylus-pdf-pdf-detail" });
     canvas.width = Math.max(1, Math.ceil(x1 * resolution) - pixelX0);
     canvas.height = Math.max(1, Math.ceil(y1 * resolution) - pixelY0);
     const context = canvas.getContext("2d", { alpha: false });
@@ -951,10 +949,10 @@ export class PdfAnnotationView extends ItemView {
       x: pixelX0 / resolution,
       y: pixelY0 / resolution
     };
-    canvas.style.setProperty("--oppopad-pdf-detail-left", `${region.x}px`);
-    canvas.style.setProperty("--oppopad-pdf-detail-top", `${region.y}px`);
-    canvas.style.setProperty("--oppopad-pdf-detail-width", `${region.width}px`);
-    canvas.style.setProperty("--oppopad-pdf-detail-height", `${region.height}px`);
+    canvas.style.setProperty("--stylus-pdf-pdf-detail-left", `${region.x}px`);
+    canvas.style.setProperty("--stylus-pdf-pdf-detail-top", `${region.y}px`);
+    canvas.style.setProperty("--stylus-pdf-pdf-detail-width", `${region.width}px`);
+    canvas.style.setProperty("--stylus-pdf-pdf-detail-height", `${region.height}px`);
     const previous = page.detailCanvas;
     if (previous) {
       previous.replaceWith(canvas);
@@ -1151,7 +1149,7 @@ export class PdfAnnotationView extends ItemView {
       return;
     }
     const button = this.toolbarEl.createEl("button", {
-      cls: "clickable-icon oppopad-toolbar-button",
+      cls: "clickable-icon stylus-pdf-toolbar-button",
       attr: {
         "aria-label": label,
         title: label,
@@ -1169,24 +1167,24 @@ export class PdfAnnotationView extends ItemView {
     if (!this.toolbarEl) {
       return;
     }
-    const controls = this.toolbarEl.createDiv({ cls: "oppopad-tool-controls" });
+    const controls = this.toolbarEl.createDiv({ cls: "stylus-pdf-tool-controls" });
     const colors = ["#1f2937", "#e03131", "#1971c2", "#2f9e44", "#ffd43b", "#ae3ec9"];
-    const palette = controls.createDiv({ cls: "oppopad-color-palette" });
+    const palette = controls.createDiv({ cls: "stylus-pdf-color-palette" });
     for (const color of colors) {
       const swatch = palette.createEl("button", {
-        cls: "oppopad-color-swatch",
+        cls: "stylus-pdf-color-swatch",
         attr: {
           "aria-label": `Select ${color}`,
           title: color,
           type: "button"
         }
       });
-      swatch.style.setProperty("--oppopad-swatch-color", color);
+      swatch.style.setProperty("--stylus-pdf-swatch-color", color);
       swatch.addEventListener("click", () => this.updateActiveStyle({ color }));
     }
 
     this.colorInput = controls.createEl("input", {
-      cls: "oppopad-color-input",
+      cls: "stylus-pdf-color-input",
       attr: {
         "aria-label": "Custom ink color",
         title: "Custom color",
@@ -1200,7 +1198,7 @@ export class PdfAnnotationView extends ItemView {
     });
     this.colorInput.addEventListener("change", () => this.saveToolPreferences());
 
-    const widthControl = controls.createDiv({ cls: "oppopad-slider-control" });
+    const widthControl = controls.createDiv({ cls: "stylus-pdf-slider-control" });
     widthControl.createSpan({ text: "Width" });
     this.widthInput = widthControl.createEl("input", {
       attr: {
@@ -1211,7 +1209,7 @@ export class PdfAnnotationView extends ItemView {
         type: "range"
       }
     });
-    this.widthValueEl = widthControl.createSpan({ cls: "oppopad-slider-value" });
+    this.widthValueEl = widthControl.createSpan({ cls: "stylus-pdf-slider-value" });
     this.widthInput.addEventListener("input", () => {
       if (this.widthInput) {
         this.updateActiveStyle({ width: Number(this.widthInput.value) }, false);
@@ -1219,7 +1217,7 @@ export class PdfAnnotationView extends ItemView {
     });
     this.widthInput.addEventListener("change", () => this.saveToolPreferences());
 
-    const opacityControl = controls.createDiv({ cls: "oppopad-slider-control" });
+    const opacityControl = controls.createDiv({ cls: "stylus-pdf-slider-control" });
     opacityControl.createSpan({ text: "Opacity" });
     this.opacityInput = opacityControl.createEl("input", {
       attr: {
@@ -1230,7 +1228,7 @@ export class PdfAnnotationView extends ItemView {
         type: "range"
       }
     });
-    this.opacityValueEl = opacityControl.createSpan({ cls: "oppopad-slider-value" });
+    this.opacityValueEl = opacityControl.createSpan({ cls: "stylus-pdf-slider-value" });
     this.opacityInput.addEventListener("input", () => {
       if (this.opacityInput) {
         this.updateActiveStyle({ opacity: Number(this.opacityInput.value) / 100 }, false);
@@ -1827,8 +1825,8 @@ export class PdfAnnotationView extends ItemView {
 
   private showViewError(error: unknown): void {
     this.contentEl.empty();
-    this.contentEl.addClass("oppopad-pdf-annotation-view");
-    const panel = this.contentEl.createDiv({ cls: "oppopad-view-error" });
+    this.contentEl.addClass("stylus-pdf-pdf-annotation-view");
+    const panel = this.contentEl.createDiv({ cls: "stylus-pdf-view-error" });
     panel.createEl("h3", { text: "PDF handwriting view could not start" });
     panel.createEl("p", {
       text: "Disable and enable the plugin once. If this message remains, report the diagnostic text below."
@@ -1880,7 +1878,7 @@ function getPdfAssetBase(pdfjs: PdfJsLib): string {
 function createInkLayer(parent: HTMLElement, width: number, height: number, cls: string): SVGSVGElement {
   return parent.createSvg("svg", {
     // createSvg() uses classList.add(), so classes must be passed separately.
-    cls: ["oppopad-pdf-ink", cls],
+    cls: ["stylus-pdf-pdf-ink", cls],
     attr: {
       "aria-hidden": "true",
       preserveAspectRatio: "none",

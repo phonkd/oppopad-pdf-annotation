@@ -1,4 +1,4 @@
-.oppopad-markdown-annotation-view {
+.stylus-pdf-markdown-annotation-view {
   display: flex;
   flex-direction: column;
   height: 100%;
@@ -7,7 +7,7 @@
   padding: 0 !important;
 }
 
-.oppopad-annotation-toolbar {
+.stylus-pdf-annotation-toolbar {
   align-items: center;
   background: var(--background-primary);
   border-bottom: 1px solid var(--background-modifier-border);
@@ -21,7 +21,7 @@
   z-index: 10;
 }
 
-.oppopad-toolbar-button {
+.stylus-pdf-toolbar-button {
   align-items: center;
   display: inline-flex;
   flex: 0 0 auto;
@@ -30,29 +30,29 @@
   width: 34px;
 }
 
-.oppopad-toolbar-button.is-active {
+.stylus-pdf-toolbar-button.is-active {
   background: var(--interactive-accent);
   color: var(--text-on-accent);
 }
 
-.oppopad-tool-controls {
+.stylus-pdf-tool-controls {
   align-items: center;
   display: flex;
   flex: 0 0 auto;
   gap: 8px;
 }
 
-.oppopad-color-palette {
+.stylus-pdf-color-palette {
   display: flex;
   gap: 3px;
 }
 
-.oppopad-annotation-toolbar .oppopad-color-swatch {
+.stylus-pdf-annotation-toolbar .stylus-pdf-color-swatch {
   /*
    * Obsidian's button:not(.clickable-icon) rules would otherwise paint every swatch grey and,
    * on tablets, pad it into a wide oval.
    */
-  background: var(--oppopad-swatch-color) !important;
+  background: var(--stylus-pdf-swatch-color) !important;
   border: 1px solid var(--background-modifier-border);
   border-radius: 50%;
   flex: 0 0 auto;
@@ -62,7 +62,7 @@
   width: 24px;
 }
 
-.oppopad-color-input {
+.stylus-pdf-color-input {
   background: transparent;
   border: 0;
   height: 28px;
@@ -70,7 +70,7 @@
   width: 30px;
 }
 
-.oppopad-slider-control {
+.stylus-pdf-slider-control {
   align-items: center;
   color: var(--text-muted);
   display: flex;
@@ -79,16 +79,16 @@
   white-space: nowrap;
 }
 
-.oppopad-slider-control input {
+.stylus-pdf-slider-control input {
   width: 82px;
 }
 
-.oppopad-slider-value {
+.stylus-pdf-slider-value {
   min-width: 34px;
   text-align: right;
 }
 
-.oppopad-annotation-scroll {
+.stylus-pdf-annotation-scroll {
   flex: 1 1 auto;
   min-height: 0;
   overflow: auto;
@@ -96,26 +96,26 @@
   touch-action: none;
 }
 
-.oppopad-annotation-surface {
-  height: var(--oppopad-surface-height, 100%);
+.stylus-pdf-annotation-surface {
+  height: var(--stylus-pdf-surface-height, 100%);
   margin: 0 auto;
   position: relative;
-  width: var(--oppopad-surface-width, 1180px);
+  width: var(--stylus-pdf-surface-width, 1180px);
 }
 
-.oppopad-annotation-stage {
+.stylus-pdf-annotation-stage {
   box-sizing: border-box;
-  height: var(--oppopad-stage-height, 1600px);
+  height: var(--stylus-pdf-stage-height, 1600px);
   left: 0;
   position: absolute;
   top: 0;
   touch-action: none;
-  transform: scale(var(--oppopad-scale, 1));
+  transform: scale(var(--stylus-pdf-scale, 1));
   transform-origin: left top;
-  width: var(--oppopad-page-width, 1180px);
+  width: var(--stylus-pdf-page-width, 1180px);
 }
 
-.oppopad-markdown-content {
+.stylus-pdf-markdown-content {
   box-sizing: border-box;
   font-size: 16px;
   line-height: 1.6;
@@ -125,43 +125,43 @@
   z-index: 1;
 }
 
-.oppopad-ink-canvas {
-  height: var(--oppopad-canvas-height);
+.stylus-pdf-ink-canvas {
+  height: var(--stylus-pdf-canvas-height);
   left: 0;
   pointer-events: none;
   position: absolute;
-  top: var(--oppopad-canvas-top, 0);
-  width: var(--oppopad-canvas-width);
+  top: var(--stylus-pdf-canvas-top, 0);
+  width: var(--stylus-pdf-canvas-width);
   z-index: 2;
 }
 
-.oppopad-live-stroke {
-  height: var(--oppopad-stage-height, 100%);
+.stylus-pdf-live-stroke {
+  height: var(--stylus-pdf-stage-height, 100%);
   left: 0;
   overflow: visible;
   pointer-events: none;
   position: absolute;
   top: 0;
-  width: var(--oppopad-page-width, 1180px);
+  width: var(--stylus-pdf-page-width, 1180px);
   z-index: 3;
 }
 
-.oppopad-loading {
+.stylus-pdf-loading {
   color: var(--text-muted);
 }
 
-.oppopad-render-error {
+.stylus-pdf-render-error {
   color: var(--text-error);
 }
 
-.oppopad-view-error {
+.stylus-pdf-view-error {
   margin: auto;
   max-width: 680px;
   overflow-wrap: anywhere;
   padding: 24px;
 }
 
-.oppopad-view-error pre {
+.stylus-pdf-view-error pre {
   background: var(--background-secondary);
   border-radius: var(--radius-s);
   overflow: auto;
@@ -169,7 +169,7 @@
   user-select: text;
 }
 
-.oppopad-pdf-annotation-view {
+.stylus-pdf-pdf-annotation-view {
   display: flex;
   flex-direction: column;
   height: 100%;
@@ -179,35 +179,35 @@
   position: relative;
 }
 
-.oppopad-pdf-annotation-view .oppopad-annotation-toolbar {
+.stylus-pdf-pdf-annotation-view .stylus-pdf-annotation-toolbar {
   flex-wrap: wrap;
   overflow-x: visible;
   row-gap: 2px;
 }
 
-.oppopad-pdf-scroll {
+.stylus-pdf-pdf-scroll {
   background: var(--background-secondary);
 }
 
-.oppopad-pdf-stage {
+.stylus-pdf-pdf-stage {
   -webkit-touch-callout: none;
   -webkit-user-select: none;
   user-select: none;
 }
 
-.oppopad-pdf-page {
+.stylus-pdf-pdf-page {
   background: #ffffff;
   box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.08), 0 2px 6px rgba(0, 0, 0, 0.18);
   contain: layout paint;
-  height: var(--oppopad-pdf-page-height);
-  left: var(--oppopad-pdf-page-left);
+  height: var(--stylus-pdf-pdf-page-height);
+  left: var(--stylus-pdf-pdf-page-left);
   overflow: hidden;
   position: absolute;
-  top: var(--oppopad-pdf-page-top);
-  width: var(--oppopad-pdf-page-width);
+  top: var(--stylus-pdf-pdf-page-top);
+  width: var(--stylus-pdf-pdf-page-width);
 }
 
-.oppopad-pdf-page-label {
+.stylus-pdf-pdf-page-label {
   align-items: center;
   color: #b8b8b8;
   display: flex;
@@ -217,16 +217,16 @@
   position: absolute;
 }
 
-.oppopad-pdf-page.is-rendered .oppopad-pdf-page-label {
+.stylus-pdf-pdf-page.is-rendered .stylus-pdf-pdf-page-label {
   display: none;
 }
 
-.oppopad-pdf-page.is-failed .oppopad-pdf-page-label::after {
+.stylus-pdf-pdf-page.is-failed .stylus-pdf-pdf-page-label::after {
   content: " · could not render";
   font-size: 32px;
 }
 
-.oppopad-pdf-base {
+.stylus-pdf-pdf-base {
   height: 100%;
   left: 0;
   pointer-events: none;
@@ -236,17 +236,17 @@
   z-index: 1;
 }
 
-.oppopad-pdf-detail {
-  height: var(--oppopad-pdf-detail-height);
-  left: var(--oppopad-pdf-detail-left);
+.stylus-pdf-pdf-detail {
+  height: var(--stylus-pdf-pdf-detail-height);
+  left: var(--stylus-pdf-pdf-detail-left);
   pointer-events: none;
   position: absolute;
-  top: var(--oppopad-pdf-detail-top);
-  width: var(--oppopad-pdf-detail-width);
+  top: var(--stylus-pdf-pdf-detail-top);
+  width: var(--stylus-pdf-pdf-detail-width);
   z-index: 2;
 }
 
-.oppopad-pdf-ink {
+.stylus-pdf-pdf-ink {
   height: 100%;
   left: 0;
   overflow: hidden;
@@ -256,16 +256,16 @@
   width: 100%;
 }
 
-.oppopad-pdf-ink-highlighter {
+.stylus-pdf-pdf-ink-highlighter {
   mix-blend-mode: multiply;
   z-index: 3;
 }
 
-.oppopad-pdf-ink-pen {
+.stylus-pdf-pdf-ink-pen {
   z-index: 4;
 }
 
-.oppopad-pdf-page-indicator {
+.stylus-pdf-pdf-page-indicator {
   color: var(--text-muted);
   flex: 0 0 auto;
   font-size: var(--font-ui-smaller);
@@ -276,7 +276,7 @@
   white-space: nowrap;
 }
 
-.oppopad-pdf-message {
+.stylus-pdf-pdf-message {
   background: var(--background-primary);
   border: 1px solid var(--background-modifier-border);
   border-radius: var(--radius-m);
@@ -293,20 +293,20 @@
 }
 
 @media (max-width: 600px) {
-  .oppopad-annotation-toolbar {
+  .stylus-pdf-annotation-toolbar {
     min-height: 48px;
   }
 
-  .oppopad-toolbar-button {
+  .stylus-pdf-toolbar-button {
     height: 38px;
     width: 38px;
   }
 
-  .oppopad-color-palette {
+  .stylus-pdf-color-palette {
     display: none;
   }
 
-  .oppopad-slider-control input {
+  .stylus-pdf-slider-control input {
     width: 70px;
   }
 }

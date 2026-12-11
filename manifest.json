@@ -1,10 +1,10 @@
 {
-  "id": "oppopad-pdf-annotation",
-  "name": "OPPO Pad Document Annotation",
-  "version": "1.8.0",
+  "id": "stylus-pdf-annotation",
+  "name": "Stylus PDF Annotation",
+  "version": "2.0.0",
   "minAppVersion": "1.8.7",
-  "description": "Synced stylus handwriting for Markdown and PDFs, with pen, highlighter, eraser, pressure, colors, finger scrolling, and pinch zoom.",
-  "author": "decai335335-debug",
-  "authorUrl": "https://github.com/decai335335-debug",
+  "description": "Write on PDFs and Markdown notes with a stylus. Includes a pen, highlighter, eraser, pressure sensitivity, finger scrolling, and pinch zoom.",
+  "author": "phonkd",
+  "authorUrl": "https://github.com/phonkd",
   "isDesktopOnly": false
 }
